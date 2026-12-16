@@ -78,9 +78,13 @@ HBNReelMeAudioProcessorEditor::HBNReelMeAudioProcessorEditor (
         updateControls();
     };
     addAndMakeVisible (presetBox);
+    savePresetButton.onClick = [this] { savePreset(); };
+    loadPresetButton.onClick = [this] { loadPreset(); };
+    addAndMakeVisible (savePresetButton);
+    addAndMakeVisible (loadPresetButton);
 
     const auto formats = HBNReelMeAudioProcessor::formatNames();
-    for (int i = 0; i < 5; ++i)
+    for (int i = 0; i < 8; ++i)
     {
         formatButtons[(size_t) i].setButtonText (formats[i]);
         formatButtons[(size_t) i].onClick = [this, i]
@@ -93,14 +97,16 @@ HBNReelMeAudioProcessorEditor::HBNReelMeAudioProcessorEditor (
     }
 
     const char* transportLabels[] = { "REW", "PLAY", "STOP", "FF", "REV",
-                                      "RETURN LIVE" };
-    const int transportValues[] = { 2, 0, 1, 3, 4, 0 };
-    for (int i = 0; i < 6; ++i)
+                                      "RETURN LIVE", "RESET", "DUB THROW" };
+    const int transportValues[] = { 2, 0, 1, 3, 4, 0, 0, 0 };
+    for (int i = 0; i < 8; ++i)
     {
         transportButtons[(size_t) i].setButtonText (transportLabels[i]);
         transportButtons[(size_t) i].onClick = [this, i, transportValues]
         {
             if (i == 5) processor.returnLiveRequested.store (true);
+            if (i == 6) processor.resetRequested.store (true);
+            if (i == 7) processor.dubThrowRequested.store (true);
             if (auto* param = processor.apvts.getParameter ("transport"))
                 param->setValueNotifyingHost (
                     param->convertTo0to1 ((float) transportValues[i]));
@@ -119,6 +125,7 @@ HBNReelMeAudioProcessorEditor::HBNReelMeAudioProcessorEditor (
 
     setupKnob (possessionKnob, "possession", "POSSESSION");
     setupKnob (speedKnob, "speed", "SPEED");
+    setupKnob (mixKnob, "mix", "MASTER MIX");
     for (auto& knob : tabKnobs)
     {
         knob.slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
@@ -147,11 +154,16 @@ HBNReelMeAudioProcessorEditor::HBNReelMeAudioProcessorEditor (
     };
     setupHorizontal (jumpSlider, jumpLabel, "JUMP BACK", "jumpBars",
                      jumpAttachment);
-    setupHorizontal (mixSlider, mixLabel, "MIX", "mix", mixAttachment);
+    setupHorizontal (limiterSlider, limiterLabel, "LIMITER", "limiter",
+                     limiterAttachment);
     setupHorizontal (outputSlider, outputLabel, "OUTPUT", "output",
                      outputAttachment);
 
     setTab (currentTab);
+    setResizable (true, true);
+    setResizeLimits (940, 558, 1600, 950);
+    if (auto* constrainer = getConstrainer())
+        constrainer->setFixedAspectRatio (1180.0 / 700.0);
     setSize (1180, 700);
     startTimerHz (30);
     updateControls();
@@ -261,16 +273,20 @@ void HBNReelMeAudioProcessorEditor::updateControls()
 
     const int format = (int) std::round (
         processor.apvts.getRawParameterValue ("format")->load());
-    for (int i = 0; i < 5; ++i)
+    for (int i = 0; i < 8; ++i)
         styleButton (formatButtons[(size_t) i], i == format);
     const int transport = (int) std::round (
         processor.apvts.getRawParameterValue ("transport")->load());
-    const int transportForButton[] = { 2, 0, 1, 3, 4, -1 };
-    for (int i = 0; i < 6; ++i)
+    const int transportForButton[] = { 2, 0, 1, 3, 4, -1, -1, -1 };
+    for (int i = 0; i < 8; ++i)
         styleButton (transportButtons[(size_t) i],
                      transportForButton[i] == transport);
     for (int i = 0; i < 5; ++i)
         styleButton (tabButtons[(size_t) i], i == currentTab);
+    styleButton (savePresetButton, false);
+    styleButton (loadPresetButton, false);
+    if (processor.dubThrowActivity.load() > 0.5f)
+        styleButton (transportButtons[7], true);
 
     auto styleKnob = [&] (Knob& knob)
     {
@@ -293,11 +309,12 @@ void HBNReelMeAudioProcessorEditor::updateControls()
     };
     styleKnob (possessionKnob);
     styleKnob (speedKnob);
+    styleKnob (mixKnob);
     for (auto& knob : tabKnobs) styleKnob (knob);
 
-    for (auto* label : { &jumpLabel, &mixLabel, &outputLabel })
+    for (auto* label : { &jumpLabel, &limiterLabel, &outputLabel })
         label->setColour (juce::Label::textColourId, muted);
-    for (auto* slider : { &jumpSlider, &mixSlider, &outputSlider })
+    for (auto* slider : { &jumpSlider, &limiterSlider, &outputSlider })
     {
         slider->setColour (juce::Slider::textBoxTextColourId, text);
         slider->setColour (juce::Slider::textBoxBackgroundColourId, buttonBg);
@@ -314,6 +331,66 @@ void HBNReelMeAudioProcessorEditor::updateControls()
                         mixColour (c (0xff8a6b4a), c (0xff63343a)));
 }
 
+void HBNReelMeAudioProcessorEditor::savePreset()
+{
+    auto dir = juce::File::getSpecialLocation (
+                   juce::File::userDocumentsDirectory)
+                   .getChildFile ("Reel Me Presets");
+    dir.createDirectory();
+    fileChooser = std::make_unique<juce::FileChooser> (
+        "Save Reel Me preset", dir, "*.reelmepreset");
+    fileChooser->launchAsync (
+        juce::FileBrowserComponent::saveMode
+            | juce::FileBrowserComponent::canSelectFiles
+            | juce::FileBrowserComponent::warnAboutOverwriting,
+        [this] (const juce::FileChooser& chooser)
+        {
+            auto file = chooser.getResult();
+            if (file == juce::File()) return;
+            if (! file.hasFileExtension ("reelmepreset"))
+                file = file.withFileExtension ("reelmepreset");
+            if (auto xml = processor.apvts.copyState().createXml())
+            {
+                xml->setAttribute ("presetName", file.getFileNameWithoutExtension());
+                xml->writeTo (file);
+                presetBox.setText (file.getFileNameWithoutExtension(),
+                                   juce::dontSendNotification);
+            }
+        });
+}
+
+void HBNReelMeAudioProcessorEditor::loadPreset()
+{
+    auto dir = juce::File::getSpecialLocation (
+                   juce::File::userDocumentsDirectory)
+                   .getChildFile ("Reel Me Presets");
+    dir.createDirectory();
+    fileChooser = std::make_unique<juce::FileChooser> (
+        "Load Reel Me preset", dir, "*.reelmepreset");
+    fileChooser->launchAsync (
+        juce::FileBrowserComponent::openMode
+            | juce::FileBrowserComponent::canSelectFiles,
+        [this] (const juce::FileChooser& chooser)
+        {
+            auto file = chooser.getResult();
+            if (file == juce::File() || ! file.existsAsFile()) return;
+            if (auto xml = juce::XmlDocument::parse (file))
+            {
+                if (xml->hasTagName (processor.apvts.state.getType()))
+                {
+                    processor.apvts.replaceState (
+                        juce::ValueTree::fromXml (*xml));
+                    presetBox.setText (
+                        xml->getStringAttribute (
+                            "presetName", file.getFileNameWithoutExtension()),
+                        juce::dontSendNotification);
+                    updateControls();
+                    repaint();
+                }
+            }
+        });
+}
+
 void HBNReelMeAudioProcessorEditor::timerCallback()
 {
     reelAngle += processor.currentSpeedUi.load() * 0.055f;
@@ -323,68 +400,77 @@ void HBNReelMeAudioProcessorEditor::timerCallback()
 
 void HBNReelMeAudioProcessorEditor::resized()
 {
-    auto area = getLocalBounds().reduced (28, 16);
-    auto header = area.removeFromTop (58);
-    presetBox.setBounds (header.removeFromRight (260).reduced (0, 10));
-    area.removeFromTop (8);
+    uiScale = juce::jmin ((float) getWidth() / 1180.0f,
+                          (float) getHeight() / 700.0f);
+    auto S = [this] (float v) { return juce::roundToInt (v * uiScale); };
+    auto area = getLocalBounds().reduced (S (28), S (16));
+    auto header = area.removeFromTop (S (58));
+    presetBox.setBounds (header.removeFromRight (S (230)).reduced (0, S (10)));
+    header.removeFromRight (S (8));
+    loadPresetButton.setBounds (header.removeFromRight (S (76)).reduced (0, S (10)));
+    header.removeFromRight (S (6));
+    savePresetButton.setBounds (header.removeFromRight (S (76)).reduced (0, S (10)));
+    area.removeFromTop (S (8));
 
-    auto formats = area.removeFromTop (38);
-    const int formatWidth = formats.getWidth() / 5;
+    auto formats = area.removeFromTop (S (38));
+    const int formatWidth = formats.getWidth() / 8;
     for (auto& button : formatButtons)
         button.setBounds (formats.removeFromLeft (formatWidth).reduced (3, 0));
-    area.removeFromTop (10);
+    area.removeFromTop (S (10));
 
-    auto deck = area.removeFromTop (218);
-    deckWindow = deck.removeFromLeft (720);
-    deck.removeFromLeft (16);
+    auto deck = area.removeFromTop (S (218));
+    deckWindow = deck.removeFromLeft (S (720));
+    deck.removeFromLeft (S (16));
     sidePanel = deck;
-    auto side = sidePanel.reduced (14, 10);
-    auto possessionArea = side.removeFromLeft (side.getWidth() / 2);
-    auto speedArea = side;
-    auto layoutKnob = [] (Knob& knob, juce::Rectangle<int> bounds,
-                          int sliderSize)
+    auto side = sidePanel.reduced (S (14), S (10));
+    auto possessionArea = side.removeFromLeft (side.getWidth() / 3);
+    auto speedArea = side.removeFromLeft (side.getWidth() / 2);
+    auto mixArea = side;
+    auto layoutKnob = [&] (Knob& knob, juce::Rectangle<int> bounds,
+                           int sliderSize)
     {
-        knob.name.setBounds (bounds.removeFromTop (20));
-        knob.value.setBounds (bounds.removeFromBottom (22));
+        knob.name.setBounds (bounds.removeFromTop (S (20)));
+        knob.value.setBounds (bounds.removeFromBottom (S (22)));
         knob.slider.setBounds (
             juce::Rectangle<int> (sliderSize, sliderSize)
                 .withCentre (bounds.getCentre()));
     };
-    layoutKnob (possessionKnob, possessionArea, 132);
-    layoutKnob (speedKnob, speedArea, 112);
-    area.removeFromTop (10);
+    layoutKnob (possessionKnob, possessionArea, S (118));
+    layoutKnob (speedKnob, speedArea, S (104));
+    layoutKnob (mixKnob, mixArea, S (104));
+    area.removeFromTop (S (10));
 
-    bufferArea = area.removeFromTop (56);
-    auto jumpArea = bufferArea.removeFromRight (330);
-    jumpLabel.setBounds (jumpArea.removeFromLeft (92));
-    jumpSlider.setBounds (jumpArea.reduced (4, 12));
-    area.removeFromTop (10);
+    bufferArea = area.removeFromTop (S (56));
+    auto jumpArea = bufferArea.removeFromRight (S (330));
+    jumpLabel.setBounds (jumpArea.removeFromLeft (S (92)));
+    jumpSlider.setBounds (jumpArea.reduced (4, S (12)));
+    area.removeFromTop (S (10));
 
-    auto transport = area.removeFromTop (48);
-    const int transportWidth = transport.getWidth() / 6;
+    auto transport = area.removeFromTop (S (48));
+    const int transportWidth = transport.getWidth() / 8;
     for (auto& button : transportButtons)
         button.setBounds (transport.removeFromLeft (transportWidth).reduced (3, 0));
-    area.removeFromTop (10);
+    area.removeFromTop (S (10));
 
-    auto tabs = area.removeFromTop (36);
+    auto tabs = area.removeFromTop (S (36));
     const int tabWidth = tabs.getWidth() / 5;
     for (auto& button : tabButtons)
         button.setBounds (tabs.removeFromLeft (tabWidth).reduced (3, 0));
-    area.removeFromTop (6);
+    area.removeFromTop (S (6));
 
-    auto knobs = area.removeFromTop (126);
+    auto knobs = area.removeFromTop (S (126));
     const int knobWidth = knobs.getWidth() / 6;
     for (auto& knob : tabKnobs)
-        layoutKnob (knob, knobs.removeFromLeft (knobWidth).reduced (4, 0), 82);
+        layoutKnob (knob, knobs.removeFromLeft (knobWidth).reduced (4, 0), S (82));
 
     footerArea = area;
     auto footer = footerArea;
-    auto outputArea = footer.removeFromRight (330);
-    outputLabel.setBounds (outputArea.removeFromLeft (70));
-    outputSlider.setBounds (outputArea.reduced (4, 5));
-    auto mixArea = footer.removeFromRight (300);
-    mixLabel.setBounds (mixArea.removeFromLeft (45));
-    mixSlider.setBounds (mixArea.reduced (4, 5));
+    auto outputArea = footer.removeFromRight (S (330));
+    outputLabel.setBounds (outputArea.removeFromLeft (S (70)));
+    outputSlider.setBounds (outputArea.reduced (4, S (5)));
+    auto limiterArea = footer.removeFromRight (S (300));
+    limiterLabel.setBounds (limiterArea.removeFromLeft (S (70)));
+    limiterSlider.setBounds (limiterArea.reduced (4, S (5)));
 }
 
 void HBNReelMeAudioProcessorEditor::paint (juce::Graphics& g)
@@ -408,23 +494,23 @@ void HBNReelMeAudioProcessorEditor::paint (juce::Graphics& g)
 
     // Laterales de madera que desaparecen al poseerse.
     g.setColour (c (0xff6b3f24).withAlpha (1.0f - p));
-    g.fillRect (0, 0, 20, getHeight());
-    g.fillRect (getWidth() - 20, 0, 20, getHeight());
+    g.fillRect (0, 0, juce::roundToInt (20 * uiScale), getHeight());
+    g.fillRect (getWidth() - juce::roundToInt (20 * uiScale), 0, juce::roundToInt (20 * uiScale), getHeight());
     g.setColour (c (0xff8a5632).withAlpha (1.0f - p));
-    g.fillRect (20, 0, 5, getHeight());
-    g.fillRect (getWidth() - 25, 0, 5, getHeight());
+    g.fillRect (juce::roundToInt (20 * uiScale), 0, juce::roundToInt (5 * uiScale), getHeight());
+    g.fillRect (getWidth() - juce::roundToInt (25 * uiScale), 0, juce::roundToInt (5 * uiScale), getHeight());
 
     g.setColour (text);
-    g.setFont (juce::FontOptions (34.0f, juce::Font::bold));
-    g.drawText ("HBN Reel Me", 28, 14, 420, 40,
+    g.setFont (juce::FontOptions (34.0f * uiScale, juce::Font::bold));
+    g.drawText ("Reel Me", juce::roundToInt (28 * uiScale), juce::roundToInt (14 * uiScale), juce::roundToInt (420 * uiScale), juce::roundToInt (40 * uiScale),
                 juce::Justification::centredLeft);
     g.setColour (rawPossession > 0.55f ? toxic : muted);
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
     g.drawText (rawPossession > 0.55f ? "POSSESSED EDITION - DO NOT REWIND"
                           : "MAGNETIC TAPE SYSTEM - MODEL 1978",
-                30, 52, 460, 18, juce::Justification::centredLeft);
+                juce::roundToInt (30 * uiScale), juce::roundToInt (52 * uiScale), juce::roundToInt (460 * uiScale), juce::roundToInt (18 * uiScale), juce::Justification::centredLeft);
     g.setColour (muted);
-    g.drawText ("PRESET", getWidth() - 288, 14, 260, 16,
+    g.drawText ("PRESET", getWidth() - juce::roundToInt (258 * uiScale), juce::roundToInt (2 * uiScale), juce::roundToInt (230 * uiScale), juce::roundToInt (14 * uiScale),
                 juce::Justification::centredRight);
 
     // Ventana de cinta y carretes.
@@ -462,9 +548,9 @@ void HBNReelMeAudioProcessorEditor::paint (juce::Graphics& g)
         g.drawEllipse (juce::Rectangle<float> (radius * 2, radius * 2)
                            .withCentre (centre), 4.0f);
     };
-    const float reelY = deckWindow.getY() + 104.0f;
-    drawReel ({ deckWindow.getX() + 150.0f, reelY }, 68.0f, reelAngle);
-    drawReel ({ deckWindow.getRight() - 150.0f, reelY }, 68.0f,
+    const float reelY = deckWindow.getY() + 104.0f * uiScale;
+    drawReel ({ deckWindow.getX() + 150.0f * uiScale, reelY }, 68.0f * uiScale, reelAngle);
+    drawReel ({ deckWindow.getRight() - 150.0f * uiScale, reelY }, 68.0f * uiScale,
               -reelAngle * 0.72f);
     g.setColour (mixColour (c (0xff5d3520), c (0xff3a1c12)));
     g.fillRect (deckWindow.getX() + 70, deckWindow.getBottom() - 52,
@@ -487,7 +573,9 @@ void HBNReelMeAudioProcessorEditor::paint (juce::Graphics& g)
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
     g.drawText ("REALITY " + juce::String ((int) std::round ((1.0f - rawPossession) * 100))
                     + "%",
-                sidePanel.withHeight (24), juce::Justification::centred);
+                juce::Rectangle<int> (deckWindow.getX() + 16,
+                                      deckWindow.getY() + 6, 130, 20),
+                juce::Justification::centredLeft);
 
     // Buffer de 60 segundos.
     auto buffer = bufferArea;

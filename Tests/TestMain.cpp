@@ -61,10 +61,10 @@ int runTests()
                    && std::abs (getParam (p, "possession") - 35.0f) < 0.01f
                    && std::abs (getParam (p, "jumpBars") - 4.0f) < 0.01f,
                "defaults: Cassette, Possession 35%, Jump Back 4 compases");
-        check (p.getNumPrograms() == 6, "6 presets de fabrica");
+        check (p.getNumPrograms() == 9, "9 presets de fabrica");
     }
 
-    for (int format = 0; format < 5; ++format)
+    for (int format = 0; format < 8; ++format)
     {
         HBNReelMeAudioProcessor p;
         p.prepareToPlay (48000.0, 512);
@@ -122,6 +122,49 @@ int runTests()
         setParam (p, "transport", 0.0f);
         render (p, 0.25);
         check (p.lagSeconds.load() < 0.5f, "return live regresa al borde en vivo");
+    }
+
+    {
+        HBNReelMeAudioProcessor p;
+        p.prepareToPlay (48000.0, 512);
+        render (p, 2.0);
+        setParam (p, "transport", 2.0f); // Rewind
+        render (p, 0.8);
+        p.resetRequested.store (true);
+        setParam (p, "transport", 0.0f);
+        render (p, 0.25);
+        std::printf ("       reset: lag %.2fs speed %.2fx\n",
+                     p.lagSeconds.load(), p.currentSpeedUi.load());
+        check (p.lagSeconds.load() < 0.5f
+                   && std::abs (p.currentSpeedUi.load() - 1.0f) < 0.2f,
+               "reset borra cache y regresa al vivo de inmediato");
+    }
+
+    {
+        HBNReelMeAudioProcessor p;
+        p.prepareToPlay (48000.0, 512);
+        setParam (p, "limiter", 100.0f);
+        setParam (p, "output", 12.0f);
+        auto r = render (p, 1.0, 110.0f, 0.95f);
+        std::printf ("       limitador calido: pico %.4f GR %.3f\n",
+                     r.peak, p.limiterGainReduction.load());
+        check (r.finite && r.peak <= 0.995f
+                   && p.limiterGainReduction.load() > 0.01f,
+               "limitador calido fuerte controla pico y reduce ganancia");
+    }
+
+    {
+        HBNReelMeAudioProcessor p;
+        p.prepareToPlay (48000.0, 512);
+        setParam (p, "echoMix", 0.0f);
+        setParam (p, "echoFeedback", 0.0f);
+        render (p, 1.0);
+        p.dubThrowRequested.store (true);
+        auto r = render (p, 0.4);
+        std::printf ("       dub throw: actividad %.0f pico %.4f\n",
+                     p.dubThrowActivity.load(), r.peak);
+        check (r.finite && p.dubThrowActivity.load() > 0.5f,
+               "dub throw activa envio/feedback/mix del eco");
     }
 
     {

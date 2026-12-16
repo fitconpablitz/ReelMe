@@ -14,7 +14,7 @@
 #include <array>
 #include <random>
 
-// HBN Reel Me v0.1.0 (antes TapeDeck)
+// HBN Reel Me v0.2.0 (antes TapeDeck)
 // Maquina de cinta hibrida: emulacion realista (reel / cassette / VHS /
 // microcassette) + transporte creativo imposible (rewind, fast-forward,
 // reverse, tape stop, salto hacia atras al alcanzar el borde en vivo).
@@ -62,6 +62,10 @@ public:
     std::atomic<float> outputLevel { 0.0f };
     std::atomic<int> jumpCount { 0 };
     std::atomic<bool> returnLiveRequested { false };
+    std::atomic<bool> resetRequested { false };
+    std::atomic<bool> dubThrowRequested { false };
+    std::atomic<float> dubThrowActivity { 0.0f };
+    std::atomic<float> limiterGainReduction { 0.0f };
 
 private:
     struct FormatProfile
@@ -125,7 +129,10 @@ private:
     double pitchPhase = 0.0;
     double harmonyPhase = 0.25;
     int echoWrite = 0;
+    int dubThrowRemaining = 0;
 
+    float limiterEnvelope = 0.0f;
+    float limiterGain = 1.0f;
     std::mt19937 rng { 0x48424e54u };
     int currentProgram = 1;
 

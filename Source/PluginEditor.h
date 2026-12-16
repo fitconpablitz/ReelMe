@@ -36,6 +36,8 @@ private:
                     const juce::String& displayName);
     void setTab (int tab);
     void updateControls();
+    void savePreset();
+    void loadPreset();
     float possession01() const;
     juce::Colour mixColour (juce::Colour vintage, juce::Colour possessed) const;
 
@@ -43,19 +45,23 @@ private:
     ReelMeLookAndFeel lookAndFeel;
 
     juce::ComboBox presetBox;
-    std::array<juce::TextButton, 5> formatButtons;
-    std::array<juce::TextButton, 6> transportButtons;
+    std::array<juce::TextButton, 8> formatButtons;
+    std::array<juce::TextButton, 8> transportButtons;
+    juce::TextButton savePresetButton { "SAVE" }, loadPresetButton { "LOAD" };
     std::array<juce::TextButton, 5> tabButtons;
     std::array<Knob, 6> tabKnobs;
     Knob possessionKnob;
     Knob speedKnob;
+    Knob mixKnob;
 
-    juce::Slider jumpSlider, mixSlider, outputSlider;
-    juce::Label jumpLabel, mixLabel, outputLabel;
+    juce::Slider jumpSlider, limiterSlider, outputSlider;
+    juce::Label jumpLabel, limiterLabel, outputLabel;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>
-        jumpAttachment, mixAttachment, outputAttachment;
+        jumpAttachment, limiterAttachment, outputAttachment;
 
     int currentTab = 1; // Motion
+    float uiScale = 1.0f;
+    std::unique_ptr<juce::FileChooser> fileChooser;
     float reelAngle = 0.0f;
     juce::Rectangle<int> deckWindow, sidePanel, bufferArea, footerArea;
 
