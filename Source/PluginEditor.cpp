@@ -159,6 +159,43 @@ HBNReelMeAudioProcessorEditor::HBNReelMeAudioProcessorEditor (
     setupHorizontal (outputSlider, outputLabel, "OUTPUT", "output",
                      outputAttachment);
 
+    auto setupCombo = [this] (juce::ComboBox& box, juce::Label& label,
+                              const char* text, const char* paramId,
+                              const juce::StringArray& items,
+                              std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>& att)
+    {
+        label.setText (text, juce::dontSendNotification);
+        label.setJustificationType (juce::Justification::centredRight);
+        label.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+        addAndMakeVisible (label);
+        box.addItemList (items, 1);
+        addAndMakeVisible (box);
+        att = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
+            processor.apvts, paramId, box);
+    };
+    setupCombo (nominalBox, nominalLabel, "NOMINAL", "nominalSpeed",
+                { "High", "Mid", "Low" }, nominalAttachment);
+    setupCombo (rateBox, rateLabel, "REW/FF", "transportRate",
+                { "4x", "8x", "16x" }, rateAttachment);
+    setupCombo (divisionBox, divisionLabel, "DIVISION", "echoDivision",
+                { "1/16", "1/8", "3/16", "1/4", "3/8", "1/2", "1 bar", "2 bars" },
+                divisionAttachment);
+    setupCombo (delayModeBox, delayModeLabel, "DELAY", "delayMode",
+                { "Normal", "Ping-Pong", "Reverse", "Freeze", "Dub",
+                  "Multi-Tap", "Pitch Shift", "Granular", "Ducking",
+                  "Slapback" }, delayModeAttachment);
+    for (auto* toggle : { &echoSyncButton, &feedbackSyncButton })
+    {
+        toggle->setClickingTogglesState (true);
+        addAndMakeVisible (*toggle);
+    }
+    echoSyncAttachment = std::make_unique<
+        juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        processor.apvts, "echoSync", echoSyncButton);
+    feedbackSyncAttachment = std::make_unique<
+        juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        processor.apvts, "feedbackSync", feedbackSyncButton);
+
     setTab (currentTab);
     setResizable (true, true);
     setResizeLimits (940, 558, 1600, 950);
@@ -183,8 +220,8 @@ float HBNReelMeAudioProcessorEditor::possession01() const
                                     processor.apvts
                                             .getRawParameterValue ("possession")
                                             ->load()
-                                        / 100.0f);
-    const float t = juce::jlimit (0.0f, 1.0f, (raw - 0.25f) / 0.50f);
+                                        / 200.0f);
+    const float t = juce::jlimit (0.0f, 1.0f, (raw - 0.18f) / 0.55f);
     return t * t * (3.0f - 2.0f * t);
 }
 juce::Colour HBNReelMeAudioProcessorEditor::mixColour (
@@ -329,6 +366,39 @@ void HBNReelMeAudioProcessorEditor::updateControls()
     presetBox.setColour (juce::ComboBox::textColourId, text);
     presetBox.setColour (juce::ComboBox::outlineColourId,
                         mixColour (c (0xff8a6b4a), c (0xff63343a)));
+    for (auto* box : { &nominalBox, &rateBox, &divisionBox, &delayModeBox })
+    {
+        box->setColour (juce::ComboBox::backgroundColourId, buttonBg);
+        box->setColour (juce::ComboBox::textColourId, text);
+        box->setColour (juce::ComboBox::outlineColourId,
+                        mixColour (c (0xff8a6b4a), c (0xff63343a)));
+    }
+    for (auto* label : { &nominalLabel, &rateLabel, &divisionLabel, &delayModeLabel })
+        label->setColour (juce::Label::textColourId, muted);
+    for (auto* toggle : { &echoSyncButton, &feedbackSyncButton })
+    {
+        toggle->setColour (juce::ToggleButton::textColourId, text);
+        toggle->setColour (juce::ToggleButton::tickColourId, activeBg);
+        toggle->setColour (juce::ToggleButton::tickDisabledColourId, muted);
+    }
+    if (format != nominalFormatShown)
+    {
+        nominalFormatShown = format;
+        const juce::StringArray nominalLabels[] = {
+            { "15 ips", "7.5 ips", "3.75 ips" },
+            { "3 3/4 ips", "1 7/8 ips", "15/16 ips" },
+            { "SP", "LP", "EP" },
+            { "SP", "LP", "EP" },
+            { "2.4 cm/s", "1.2 cm/s", "0.6 cm/s" },
+            { "Beta I", "Beta II", "Beta III" },
+            { "3 3/4 ips", "1 7/8 ips", "15/16 ips" },
+            { "48 kHz", "44.1 kHz", "32 kHz" } };
+        const int selected = nominalBox.getSelectedItemIndex();
+        nominalBox.clear (juce::dontSendNotification);
+        nominalBox.addItemList (nominalLabels[format], 1);
+        nominalBox.setSelectedItemIndex (juce::jmax (0, selected),
+                                         juce::dontSendNotification);
+    }
 }
 
 void HBNReelMeAudioProcessorEditor::savePreset()
@@ -416,9 +486,25 @@ void HBNReelMeAudioProcessorEditor::resized()
     const int formatWidth = formats.getWidth() / 8;
     for (auto& button : formatButtons)
         button.setBounds (formats.removeFromLeft (formatWidth).reduced (3, 0));
-    area.removeFromTop (S (10));
+    area.removeFromTop (S (8));
 
-    auto deck = area.removeFromTop (S (218));
+    auto selectors = area.removeFromTop (S (34));
+    auto placeCombo = [&] (juce::Label& label, juce::ComboBox& box,
+                           int labelWidth, int boxWidth)
+    {
+        label.setBounds (selectors.removeFromLeft (S (labelWidth)));
+        box.setBounds (selectors.removeFromLeft (S (boxWidth)).reduced (2, S (3)));
+        selectors.removeFromLeft (S (8));
+    };
+    placeCombo (nominalLabel, nominalBox, 62, 118);
+    placeCombo (rateLabel, rateBox, 52, 64);
+    echoSyncButton.setBounds (selectors.removeFromLeft (S (74)).reduced (2, S (3)));
+    placeCombo (divisionLabel, divisionBox, 62, 76);
+    feedbackSyncButton.setBounds (selectors.removeFromLeft (S (92)).reduced (2, S (3)));
+    placeCombo (delayModeLabel, delayModeBox, 48, 128);
+    area.removeFromTop (S (8));
+
+    auto deck = area.removeFromTop (S (184));
     deckWindow = deck.removeFromLeft (S (720));
     deck.removeFromLeft (S (16));
     sidePanel = deck;
@@ -435,9 +521,9 @@ void HBNReelMeAudioProcessorEditor::resized()
             juce::Rectangle<int> (sliderSize, sliderSize)
                 .withCentre (bounds.getCentre()));
     };
-    layoutKnob (possessionKnob, possessionArea, S (118));
-    layoutKnob (speedKnob, speedArea, S (104));
-    layoutKnob (mixKnob, mixArea, S (104));
+    layoutKnob (possessionKnob, possessionArea, S (104));
+    layoutKnob (speedKnob, speedArea, S (92));
+    layoutKnob (mixKnob, mixArea, S (92));
     area.removeFromTop (S (10));
 
     bufferArea = area.removeFromTop (S (56));
@@ -478,7 +564,7 @@ void HBNReelMeAudioProcessorEditor::paint (juce::Graphics& g)
     const float p = possession01();
     const float rawPossession = juce::jlimit (
         0.0f, 1.0f,
-        processor.apvts.getRawParameterValue ("possession")->load() / 100.0f);
+        processor.apvts.getRawParameterValue ("possession")->load() / 200.0f);
     const auto bg = mixColour (c (0xffe3d3b4), c (0xff0b0708));
     const auto bg2 = mixColour (c (0xffb7a37f), c (0xff171111));
     const auto text = mixColour (c (0xff33251a), c (0xfff3e9d2));
@@ -548,9 +634,9 @@ void HBNReelMeAudioProcessorEditor::paint (juce::Graphics& g)
         g.drawEllipse (juce::Rectangle<float> (radius * 2, radius * 2)
                            .withCentre (centre), 4.0f);
     };
-    const float reelY = deckWindow.getY() + 104.0f * uiScale;
-    drawReel ({ deckWindow.getX() + 150.0f * uiScale, reelY }, 68.0f * uiScale, reelAngle);
-    drawReel ({ deckWindow.getRight() - 150.0f * uiScale, reelY }, 68.0f * uiScale,
+    const float reelY = deckWindow.getY() + 88.0f * uiScale;
+    drawReel ({ deckWindow.getX() + 150.0f * uiScale, reelY }, 58.0f * uiScale, reelAngle);
+    drawReel ({ deckWindow.getRight() - 150.0f * uiScale, reelY }, 58.0f * uiScale,
               -reelAngle * 0.72f);
     g.setColour (mixColour (c (0xff5d3520), c (0xff3a1c12)));
     g.fillRect (deckWindow.getX() + 70, deckWindow.getBottom() - 52,

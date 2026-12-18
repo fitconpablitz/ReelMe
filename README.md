@@ -1,4 +1,4 @@
-# HBN Reel Me v0.2.0
+# HBN Reel Me v0.3.0
 
 Primer build de la máquina de cinta híbrida: emulación realista +
 transporte creativo imposible.
@@ -51,10 +51,21 @@ cmake --build build --config Release
 - **Warm Limiter** fuerte y cálido al final de la cadena, con saturación
   suave, envolvente estéreo enlazada y techo de 0.97.
 
-## Notas v0.2.0
+## Notas v0.3.0
 
 - Latencia reportada: 120 ms (distancia inicial al borde en vivo).
 - El pitch shifter es granular de dos granos: carácter lo-fi intencional,
   no transparente.
 - Pendiente para v0.3: loop capture, scrub manual, freeze, splice glitch,
   sincronía de eco al tempo y control MIDI.
+
+## Notas v0.3.0
+- Preset **Default** con Echo Mix en 0%.
+- Echo Heads 1–8, Echo Time 1 ms–8 s, Sync de Time (divisiones) y
+  Feedback (decay por compases) con el DAW.
+- Delay modes: Normal, Ping-Pong, Reverse, Freeze, Dub, Multi-Tap,
+  Pitch Shift, Granular, Ducking y Slapback.
+- Knobs en steps de 1 unidad; Speed en steps de 0.1x.
+- Selector de velocidad nominal por formato y de Rewind/FF 4x/8x/16x.
+- EchoPrint/print-through amplificado.
+- Possession 0–200% recalibrado: 0–100% musical, 100–200% extremo.

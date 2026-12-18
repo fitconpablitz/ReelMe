@@ -54,6 +54,15 @@ private:
     Knob speedKnob;
     Knob mixKnob;
 
+    juce::ComboBox nominalBox, rateBox, divisionBox, delayModeBox;
+    juce::ToggleButton echoSyncButton { "SYNC" }, feedbackSyncButton { "FB SYNC" };
+    juce::Label nominalLabel, rateLabel, divisionLabel, delayModeLabel;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>
+        nominalAttachment, rateAttachment, divisionAttachment, delayModeAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
+        echoSyncAttachment, feedbackSyncAttachment;
+    int nominalFormatShown = -1;
+
     juce::Slider jumpSlider, limiterSlider, outputSlider;
     juce::Label jumpLabel, limiterLabel, outputLabel;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>

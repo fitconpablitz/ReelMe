@@ -14,7 +14,7 @@
 #include <array>
 #include <random>
 
-// HBN Reel Me v0.2.0 (antes TapeDeck)
+// HBN Reel Me v0.3.0 (antes TapeDeck)
 // Maquina de cinta hibrida: emulacion realista (reel / cassette / VHS /
 // microcassette) + transporte creativo imposible (rewind, fast-forward,
 // reverse, tape stop, salto hacia atras al alcanzar el borde en vivo).
@@ -130,11 +130,13 @@ private:
     double harmonyPhase = 0.25;
     int echoWrite = 0;
     int dubThrowRemaining = 0;
+    double reversePhase = 0.0;
+    float duckEnvelope = 0.0f;
 
     float limiterEnvelope = 0.0f;
     float limiterGain = 1.0f;
     std::mt19937 rng { 0x48424e54u };
-    int currentProgram = 1;
+    int currentProgram = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HBNReelMeAudioProcessor)
 };

@@ -61,7 +61,7 @@ int runTests()
                    && std::abs (getParam (p, "possession") - 35.0f) < 0.01f
                    && std::abs (getParam (p, "jumpBars") - 4.0f) < 0.01f,
                "defaults: Cassette, Possession 35%, Jump Back 4 compases");
-        check (p.getNumPrograms() == 9, "9 presets de fabrica");
+        check (p.getNumPrograms() == 10, "10 presets de fabrica con Default");
     }
 
     for (int format = 0; format < 8; ++format)
@@ -69,7 +69,7 @@ int runTests()
         HBNReelMeAudioProcessor p;
         p.prepareToPlay (48000.0, 512);
         setParam (p, "format", (float) format);
-        setParam (p, "possession", 100.0f);
+        setParam (p, "possession", 200.0f);
         setParam (p, "drive", 100.0f);
         setParam (p, "wow", 100.0f);
         setParam (p, "flutter", 100.0f);
@@ -165,6 +165,35 @@ int runTests()
                      p.dubThrowActivity.load(), r.peak);
         check (r.finite && p.dubThrowActivity.load() > 0.5f,
                "dub throw activa envio/feedback/mix del eco");
+    }
+
+    {
+        HBNReelMeAudioProcessor p;
+        p.setCurrentProgram (0);
+        check (p.getProgramName (0) == "Default"
+                   && std::abs (p.apvts.getRawParameterValue ("echoMix")->load()) < 0.01f,
+               "preset Default con Echo Mix en 0%");
+        p.prepareToPlay (48000.0, 512);
+        setParam (p, "echoHeads", 8.0f);
+        setParam (p, "echoTime", 8000.0f);
+        setParam (p, "echoMix", 60.0f);
+        setParam (p, "echoSync", 1.0f);
+        setParam (p, "feedbackSync", 1.0f);
+        auto r = render (p, 1.0);
+        check (r.finite && r.peak <= 0.995f,
+               "echo 8 heads, 8s, sync time/feedback finito");
+        for (int mode = 0; mode < 10; ++mode)
+        {
+            setParam (p, "delayMode", (float) mode);
+            auto rm = render (p, 0.3);
+            if (! rm.finite || rm.peak > 0.995f)
+                check (false, "delay mode finito");
+        }
+        check (true, "10 delay modes finitos");
+        setParam (p, "possession", 100.0f);
+        auto rp = render (p, 0.5);
+        check (rp.finite && rp.peak <= 0.995f,
+               "possession 100% recalibrado finito");
     }
 
     {

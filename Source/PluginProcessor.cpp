@@ -37,7 +37,7 @@ const juce::StringArray& HBNReelMeAudioProcessor::transportNames()
 const juce::StringArray& HBNReelMeAudioProcessor::presetNames()
 {
     static const juce::StringArray names {
-        "Studio Reel 15 ips", "Warm Cassette", "Rental VHS",
+        "Default", "Studio Reel 15 ips", "Warm Cassette", "Rental VHS",
         "Camcorder 1994", "Broken Dictaphone", "Exorcism Failed",
         "Betamax Hi-Fi", "8-Track Highway", "DAT Clean" };
     return names;
@@ -52,7 +52,7 @@ HBNReelMeAudioProcessor::createLayout()
     {
         return std::make_unique<AudioParameterFloat> (
             ParameterID { id, 1 }, name,
-            NormalisableRange<float> (0.0f, 100.0f, 0.1f), def,
+            NormalisableRange<float> (0.0f, 100.0f, 1.0f), def,
             AudioParameterFloatAttributes().withLabel ("%"));
     };
 
@@ -60,19 +60,22 @@ HBNReelMeAudioProcessor::createLayout()
         ParameterID { "format", 1 }, "Format", formatNames(), 1));
     layout.add (std::make_unique<AudioParameterChoice> (
         ParameterID { "transport", 1 }, "Transport", transportNames(), 0));
-    layout.add (pct ("possession", "Possession", 35.0f));
+    layout.add (std::make_unique<AudioParameterFloat> (
+        ParameterID { "possession", 1 }, "Possession",
+        NormalisableRange<float> (0.0f, 200.0f, 1.0f), 35.0f,
+        AudioParameterFloatAttributes().withLabel ("%")));
     layout.add (std::make_unique<AudioParameterFloat> (
         ParameterID { "speed", 1 }, "Speed",
-        NormalisableRange<float> (0.1f, 4.0f, 0.01f, 0.45f), 1.0f,
+        NormalisableRange<float> (0.1f, 4.0f, 0.1f, 0.45f), 1.0f,
         AudioParameterFloatAttributes().withLabel ("x")));
     layout.add (std::make_unique<AudioParameterFloat> (
         ParameterID { "jumpBars", 1 }, "Jump Back",
-        NormalisableRange<float> (0.25f, 16.0f, 0.25f), 4.0f,
+        NormalisableRange<float> (1.0f, 16.0f, 1.0f), 4.0f,
         AudioParameterFloatAttributes().withLabel ("bars")));
     layout.add (pct ("mix", "Master Mix", 100.0f));
     layout.add (std::make_unique<AudioParameterFloat> (
         ParameterID { "output", 1 }, "Output",
-        NormalisableRange<float> (-24.0f, 12.0f, 0.1f), -1.5f,
+        NormalisableRange<float> (-24.0f, 12.0f, 1.0f), -2.0f,
         AudioParameterFloatAttributes().withLabel ("dB")));
     layout.add (pct ("limiter", "Warm Limiter", 70.0f));
     layout.add (std::make_unique<AudioParameterBool> (
@@ -95,7 +98,7 @@ HBNReelMeAudioProcessor::createLayout()
     // Pitch
     layout.add (std::make_unique<AudioParameterFloat> (
         ParameterID { "pitch", 1 }, "Pitch",
-        NormalisableRange<float> (-24.0f, 24.0f, 0.1f), 0.0f,
+        NormalisableRange<float> (-24.0f, 24.0f, 1.0f), 0.0f,
         AudioParameterFloatAttributes().withLabel ("st")));
     layout.add (std::make_unique<AudioParameterFloat> (
         ParameterID { "fine", 1 }, "Fine",
@@ -110,16 +113,35 @@ HBNReelMeAudioProcessor::createLayout()
                       "+5 st", "+7 st", "+12 st" }, 0));
     // Echo
     layout.add (std::make_unique<AudioParameterInt> (
-        ParameterID { "echoHeads", 1 }, "Heads", 1, 4, 3));
+        ParameterID { "echoHeads", 1 }, "Heads", 1, 8, 3));
     layout.add (std::make_unique<AudioParameterFloat> (
         ParameterID { "echoTime", 1 }, "Echo Time",
-        NormalisableRange<float> (40.0f, 1500.0f, 1.0f, 0.5f), 375.0f,
+        NormalisableRange<float> (1.0f, 8000.0f, 1.0f, 0.35f), 375.0f,
         AudioParameterFloatAttributes().withLabel ("ms")));
     layout.add (pct ("echoFeedback", "Feedback", 45.0f));
     layout.add (pct ("echoMix", "Echo Mix", 25.0f));
     layout.add (pct ("echoDegrade", "Degrade", 45.0f));
     layout.add (std::make_unique<AudioParameterBool> (
         ParameterID { "pingPong", 1 }, "Ping-Pong", false));
+    layout.add (std::make_unique<AudioParameterChoice> (
+        ParameterID { "nominalSpeed", 1 }, "Nominal Speed",
+        StringArray { "High", "Mid", "Low" }, 1));
+    layout.add (std::make_unique<AudioParameterChoice> (
+        ParameterID { "transportRate", 1 }, "Rewind/FF Rate",
+        StringArray { "4x", "8x", "16x" }, 1));
+    layout.add (std::make_unique<AudioParameterBool> (
+        ParameterID { "echoSync", 1 }, "Echo Sync", false));
+    layout.add (std::make_unique<AudioParameterChoice> (
+        ParameterID { "echoDivision", 1 }, "Echo Division",
+        StringArray { "1/16", "1/8", "3/16", "1/4", "3/8", "1/2",
+                      "1 bar", "2 bars" }, 3));
+    layout.add (std::make_unique<AudioParameterBool> (
+        ParameterID { "feedbackSync", 1 }, "Feedback Sync", false));
+    layout.add (std::make_unique<AudioParameterChoice> (
+        ParameterID { "delayMode", 1 }, "Delay Mode",
+        StringArray { "Normal", "Ping-Pong", "Reverse", "Freeze", "Dub",
+                      "Multi-Tap", "Pitch Shift", "Granular", "Ducking",
+                      "Slapback" }, 0));
     // Damage
     layout.add (pct ("hiss", "Hiss", 25.0f));
     layout.add (pct ("dropouts", "Dropouts", 10.0f));
@@ -168,7 +190,7 @@ void HBNReelMeAudioProcessor::prepareToPlay (double sr, int)
     sampleRate = sr;
     tapeSize = (int) std::ceil (kBufferSeconds * sr) + 4096;
     pitchSize = (int) std::ceil (0.30 * sr) + 4096;
-    echoSize = (int) std::ceil (2.2 * sr) + 4096;
+    echoSize = (int) std::ceil (9.5 * sr) + 4096;
     tapeBuffer.setSize (2, tapeSize);
     pitchBuffer.setSize (2, pitchSize);
     echoBuffer.setSize (2, echoSize);
@@ -248,41 +270,58 @@ void HBNReelMeAudioProcessor::applyPreset (int index)
     std::map<const char*, float> values;
     switch (index)
     {
-        case 0: values = { { "format", 0 }, { "possession", 12 }, { "drive", 38 },
+        case 1: values = { { "format", 0 }, { "possession", 22 }, { "drive", 38 },
                            { "age", 8 }, { "hfLoss", 10 }, { "wow", 12 },
                            { "flutter", 8 }, { "hiss", 8 }, { "dropouts", 2 },
                            { "echoMix", 18 } }; break;
-        case 2: values = { { "format", 2 }, { "possession", 45 }, { "drive", 48 },
+        case 3: values = { { "format", 2 }, { "possession", 82 }, { "drive", 48 },
                            { "age", 42 }, { "hfLoss", 28 }, { "wow", 42 },
                            { "flutter", 48 }, { "hiss", 30 }, { "dropouts", 24 },
                            { "tracking", 55 } }; break;
-        case 3: values = { { "format", 3 }, { "possession", 62 }, { "drive", 62 },
+        case 4: values = { { "format", 3 }, { "possession", 109 }, { "drive", 62 },
                            { "age", 68 }, { "hfLoss", 72 }, { "wow", 58 },
                            { "flutter", 66 }, { "hiss", 58 }, { "dropouts", 42 },
                            { "tracking", 78 }, { "crackle", 28 } }; break;
-        case 4: values = { { "format", 4 }, { "possession", 55 }, { "drive", 70 },
+        case 5: values = { { "format", 4 }, { "possession", 100 }, { "drive", 70 },
                            { "age", 58 }, { "hfLoss", 82 }, { "wow", 72 },
                            { "flutter", 64 }, { "hiss", 72 }, { "dropouts", 38 },
                            { "crackle", 34 } }; break;
-        case 5: values = { { "format", 1 }, { "possession", 92 }, { "drive", 84 },
+        case 6: values = { { "format", 1 }, { "possession", 149 }, { "drive", 84 },
                            { "bias", 13 }, { "age", 91 }, { "hfLoss", 76 },
                            { "azimuth", 64 }, { "wow", 82 }, { "flutter", 74 },
                            { "wobble", 93 }, { "hiss", 76 }, { "dropouts", 82 },
                            { "crackle", 64 }, { "print", 58 }, { "echoFeedback", 88 },
                            { "echoMix", 42 }, { "pitch", -7 } }; break;
-        case 6: values = { { "format", 5 }, { "possession", 22 }, { "drive", 42 },
+        case 7: values = { { "format", 5 }, { "possession", 40 }, { "drive", 42 },
                            { "age", 18 }, { "hfLoss", 14 }, { "wow", 20 },
                            { "flutter", 24 }, { "hiss", 16 }, { "dropouts", 8 },
                            { "tracking", 30 } }; break;
-        case 7: values = { { "format", 6 }, { "possession", 48 }, { "drive", 58 },
+        case 8: values = { { "format", 6 }, { "possession", 87 }, { "drive", 58 },
                            { "age", 52 }, { "hfLoss", 48 }, { "wow", 55 },
                            { "flutter", 50 }, { "hiss", 48 }, { "dropouts", 26 },
                            { "crosstalk", 72 } }; break;
-        case 8: values = { { "format", 7 }, { "possession", 10 }, { "drive", 12 },
+        case 9: values = { { "format", 7 }, { "possession", 18 }, { "drive", 12 },
                            { "age", 6 }, { "hfLoss", 4 }, { "wow", 5 },
                            { "flutter", 5 }, { "hiss", 4 }, { "dropouts", 14 } }; break;
-        case 1:
-        default: values = { { "format", 1 }, { "possession", 28 }, { "drive", 46 },
+        case 0: values = { { "format", 1 }, { "possession", 20 }, { "drive", 35 },
+                           { "bias", 50 }, { "age", 10 }, { "hfLoss", 15 },
+                           { "azimuth", 5 }, { "headBump", 40 }, { "wow", 15 },
+                           { "flutter", 10 }, { "wobble", 10 }, { "inertia", 55 },
+                           { "motorDrift", 8 }, { "stereoDrift", 10 },
+                           { "pitch", 0 }, { "fine", 0 }, { "formant", 50 },
+                           { "pitchMix", 100 }, { "dive", 0 }, { "harmony", 0 },
+                           { "echoHeads", 3 }, { "echoTime", 375 },
+                           { "echoFeedback", 45 }, { "echoMix", 0 },
+                           { "echoDegrade", 35 }, { "pingPong", 0 },
+                           { "echoSync", 0 }, { "feedbackSync", 0 },
+                           { "delayMode", 0 }, { "nominalSpeed", 1 },
+                           { "transportRate", 1 }, { "hiss", 15 },
+                           { "dropouts", 5 }, { "crackle", 4 }, { "print", 8 },
+                           { "crosstalk", 10 }, { "tracking", 10 },
+                           { "limiter", 70 }, { "output", -2 },
+                           { "jumpBars", 4 } }; break;
+        case 2:
+        default: values = { { "format", 1 }, { "possession", 51 }, { "drive", 46 },
                             { "age", 24 }, { "hfLoss", 32 }, { "wow", 28 },
                             { "flutter", 20 }, { "hiss", 28 }, { "dropouts", 10 },
                             { "echoMix", 22 } }; break;
@@ -290,7 +329,7 @@ void HBNReelMeAudioProcessor::applyPreset (int index)
     values["transport"] = 0.0f;
     values["speed"] = 1.0f;
     values["mix"] = 100.0f;
-    if (index != 5) values["pitch"] = 0.0f;
+    if (index != 6) values["pitch"] = 0.0f;
     for (auto& [id, value] : values)
         if (auto* p = apvts.getParameter (id))
             p->setValueNotifyingHost (p->convertTo0to1 (value));
@@ -309,8 +348,25 @@ void HBNReelMeAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     const int format = juce::jlimit (0, 7, (int) std::round (val ("format")));
     const int transport = juce::jlimit (0, 4, (int) std::round (val ("transport")));
-    const auto profile = profileFor (format);
-    const float possession = clamp01 (val ("possession") / 100.0f);
+    auto profile = profileFor (format);
+    const int nominal = juce::jlimit (0, 2, (int) std::round (val ("nominalSpeed")));
+    if (nominal == 0)
+    {
+        profile.bandwidthHz *= 1.15f; profile.hissScale *= 0.80f;
+        profile.wowScale *= 0.80f; profile.flutterScale *= 0.85f;
+        profile.saturationScale *= 0.85f;
+    }
+    else if (nominal == 2)
+    {
+        profile.bandwidthHz *= 0.55f; profile.hissScale *= 1.40f;
+        profile.wowScale *= 1.50f; profile.flutterScale *= 1.35f;
+        profile.saturationScale *= 1.30f;
+    }
+    // Possession 0-200% recalibrado: 0-100 musical, 100-200 extremo.
+    const float possessionRaw = juce::jlimit (0.0f, 200.0f, val ("possession"));
+    const float possession = possessionRaw <= 100.0f
+        ? (possessionRaw / 100.0f) * 0.55f
+        : 0.55f + ((possessionRaw - 100.0f) / 100.0f) * 0.75f;
     const float speedParam = val ("speed");
     const float mix = clamp01 (val ("mix") / 100.0f);
     const float outputGain = juce::Decibels::decibelsToGain (val ("output"));
@@ -361,7 +417,10 @@ void HBNReelMeAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     }
 
     double targetSpeed = speedParam;
-    const double extreme = 8.0 + 8.0 * possession;
+    const double rateChoices[] = { 4.0, 8.0, 16.0 };
+    const double extreme = rateChoices[juce::jlimit (
+        0, 2, (int) std::round (val ("transportRate")))]
+        * (1.0 + possession * 0.25);
     if (transport == 1) targetSpeed = 0.0;
     else if (transport == 2) targetSpeed = -extreme;
     else if (transport == 3) targetSpeed = extreme;
@@ -406,20 +465,40 @@ void HBNReelMeAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const float pitchMix = clamp01 (val ("pitchMix") / 100.0f);
     const float formantNorm = val ("formant") / 100.0f;
 
-    const int echoHeads = juce::jlimit (1, 4, (int) std::round (val ("echoHeads")));
-    const double echoDelay = val ("echoTime") / 1000.0 * sampleRate;
-    const float echoFeedback = clamp01 (val ("echoFeedback") / 100.0f) * 0.92f;
+    const int delayMode = juce::jlimit (0, 9, (int) std::round (val ("delayMode")));
+    int echoHeads = juce::jlimit (1, 8, (int) std::round (val ("echoHeads")));
+    if (delayMode == 5) echoHeads = 8;       // Multi-Tap
+    if (delayMode == 9) echoHeads = 1;       // Slapback
+    const double divisionBeats[] = { 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 4.0, 8.0 };
+    const double division = divisionBeats[juce::jlimit (
+        0, 7, (int) std::round (val ("echoDivision")))];
+    double echoDelay = val ("echoTime") / 1000.0 * sampleRate;
+    if (val ("echoSync") > 0.5f)
+        echoDelay = division * 60.0 / bpm * sampleRate;
+    if (delayMode == 9)
+        echoDelay = juce::jmin (echoDelay, 0.120 * sampleRate);
+    echoDelay = juce::jlimit (0.001 * sampleRate, 8.0 * sampleRate, echoDelay);
+    float echoFeedback = clamp01 (val ("echoFeedback") / 100.0f) * 0.92f;
+    if (val ("feedbackSync") > 0.5f)
+    {
+        const double decaySeconds = juce::jmax (division * 4.0 * 60.0 / bpm, 0.05);
+        const double delaySeconds = juce::jmax (echoDelay / sampleRate, 0.001);
+        echoFeedback = (float) juce::jlimit (
+            0.05, 0.95, std::pow (0.001, delaySeconds / decaySeconds));
+    }
+    if (delayMode == 3) echoFeedback = 0.98f;  // Freeze
+    if (delayMode == 4) echoFeedback = juce::jmax (echoFeedback, 0.90f); // Dub
     const float echoMix = clamp01 (val ("echoMix") / 100.0f);
     const float echoLpCoeff = onePoleCoeff (
         juce::jmap (clamp01 (val ("echoDegrade") / 100.0f), 9000.0f, 900.0f),
         sampleRate);
-    const bool pingPong = val ("pingPong") > 0.5f;
+    const bool pingPong = val ("pingPong") > 0.5f || delayMode == 1;
 
     const float hissAmount = clamp01 (val ("hiss") / 100.0f) * 0.014f
                              * profile.hissScale * (0.35f + possession * 1.5f);
     const float crackleAmount = clamp01 (val ("crackle") / 100.0f)
                                 * (0.25f + possession * 1.8f);
-    const float printAmount = clamp01 (val ("print") / 100.0f) * 0.20f;
+    const float printAmount = clamp01 (val ("print") / 100.0f) * 0.85f;
     const float crosstalk = clamp01 (val ("crosstalk") / 100.0f) * 0.35f;
     const float trackingAmount = clamp01 (val ("tracking") / 100.0f)
                                  * profile.trackingScale
@@ -500,6 +579,7 @@ void HBNReelMeAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             if (printAmount > 0.001f)
             {
                 v += readTape (ch, playAbs - 0.38 * sampleRate) * printAmount;
+                v += readTape (ch, playAbs - 0.76 * sampleRate) * printAmount * 0.45f;
                 if (lag > 0.45 * sampleRate)
                     v += readTape (ch, playAbs + 0.38 * sampleRate)
                          * printAmount * 0.7f;
@@ -614,8 +694,27 @@ void HBNReelMeAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         for (int head = 1; head <= echoHeads; ++head)
         {
             const double fraction = (double) head / (double) echoHeads;
-            const double modulatedDelay = echoDelay * fraction
+            double modulatedDelay = echoDelay * fraction
                 * (1.0 + std::sin (flutterPhase) * flutterDepth * 2.0);
+            if (delayMode == 2) // Reverse: la ventana se lee al reves
+            {
+                reversePhase += 1.0 / juce::jmax (echoDelay, 1.0);
+                const double frac = reversePhase - std::floor (reversePhase);
+                modulatedDelay = echoDelay * (1.0 - frac) * fraction;
+            }
+            else if (delayMode == 6) // Pitch Shift: tap que sube de tono
+            {
+                reversePhase += 0.5 / juce::jmax (echoDelay, 1.0);
+                const double frac = reversePhase - std::floor (reversePhase);
+                modulatedDelay = echoDelay * fraction * (1.0 - 0.5 * frac);
+            }
+            else if (delayMode == 7) // Granular: offsets pseudoaleatorios
+            {
+                const double jitter = std::sin ((double) head * 12.9898
+                    + std::floor ((double) echoWrite / (0.05 * sampleRate)) * 78.233);
+                modulatedDelay = echoDelay * fraction * (0.75 + 0.25 * jitter);
+            }
+            modulatedDelay = juce::jlimit (1.0, 8.5 * sampleRate, modulatedDelay);
             const float gain = 1.0f / (float) echoHeads
                                * (1.15f - 0.35f * (float) fraction);
             for (int ch = 0; ch < 2; ++ch)
@@ -629,14 +728,22 @@ void HBNReelMeAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         if (dubThrowActive) --dubThrowRemaining;
         const float effectiveFeedback = dubThrowActive
             ? juce::jmax (echoFeedback, 0.88f) : echoFeedback;
-        const float effectiveEchoMix = dubThrowActive
+        float effectiveEchoMix = dubThrowActive
             ? juce::jmax (echoMix, 0.65f) : echoMix;
+        if (delayMode == 8) // Ducking: el eco se aparta cuando entra senal
+        {
+            const float dryPeak = juce::jmax (std::abs (dry[0]), std::abs (dry[1]));
+            duckEnvelope += (dryPeak - duckEnvelope)
+                            * (dryPeak > duckEnvelope ? 0.01f : 0.0005f);
+            effectiveEchoMix *= juce::jlimit (0.05f, 1.0f, 1.0f - duckEnvelope * 1.6f);
+        }
         for (int ch = 0; ch < 2; ++ch)
         {
             const int feedbackChannel = pingPong ? 1 - ch : ch;
             echoLpState[ch] += echoLpCoeff
                                * (fullTap[feedbackChannel] - echoLpState[ch]);
-            const float send = pitched[ch] * (dubThrowActive ? 2.5f : 1.0f);
+            const float send = delayMode == 3 ? 0.0f  // Freeze no admite entrada
+                : pitched[ch] * (dubThrowActive ? 2.5f : 1.0f);
             const float echoIn = send
                                  + echoLpState[ch] * effectiveFeedback;
             echoBuffer.setSample (ch, echoWrite, softCeiling (echoIn));

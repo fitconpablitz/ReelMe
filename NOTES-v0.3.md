@@ -12,9 +12,19 @@ Notas solamente. No implementar hasta que Pablo lo pida.
   Betamax βI / βII / βIII; DAT 48 / 44.1 / 32 kHz. Debe afectar ancho
   de banda, ruido, wow/flutter y saturación, no solo la velocidad.
 - Selector de velocidad de Rewind / Fast Forward: 16x / 8x / 4x.
-- Possession debe empujar los parámetros hasta 400% para escuchar el
-  extremo. Hoy el macro escala profundidades hasta ~2.4x; decidir si el
-  knob pasa a 0–400% o si 100% equivale internamente a x4.
+- Possession: Pablo reporto el 2026-12-18 que arriba de 60% el plugin
+  queda inutilizable. No basta ampliar el knob de 100% a 200%: hay que
+  recalibrar la curva para que 0–100% sea musical (repartir ahi el rango
+  util actual ~0–55%) y 100–200% sea la zona extrema (actual 60–100% y
+  mas). Remapear tambien los valores de Possession de los presets.
+  La nota anterior de llevarlo a 400% queda sustituida por 200% con
+  curva recalibrada, salvo que Pablo diga otra cosa.
+
+## Presets
+
+- Falta un preset **Default** (2026-12-18). Pablo iba a especificar como
+  debe quedar la seccion de Echo en ese preset; frase incompleta, por
+  confirmar valores de Echo del Default.
 
 ## Eco
 
@@ -38,6 +48,6 @@ Notas solamente. No implementar hasta que Pablo lo pida.
 ## Fuera del plan original (pendiente de decidir)
 
 Loop capture, freeze, scrub manual, splice glitch, MIDI tocable,
-Dolby mismatch, tipo de cinta cassette I/II/IV/Metal, dub throw,
-reverse/freeze delay, modulación LFO/envolvente, presets de usuario
-Save/Load y resize de UI.
+Dolby mismatch, tipo de cinta cassette I/II/IV/Metal,
+reverse/freeze delay y modulacion LFO/envolvente.
+(Dub Throw, Save/Load y resize UI ya entraron en v0.2.0.)
