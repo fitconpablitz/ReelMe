@@ -138,6 +138,9 @@ HBNReelMeAudioProcessor::createLayout()
     layout.add (std::make_unique<AudioParameterBool> (
         ParameterID { "feedbackSync", 1 }, "Feedback Sync", false));
     layout.add (std::make_unique<AudioParameterChoice> (
+        ParameterID { "feedbackDecay", 1 }, "Feedback Decay",
+        StringArray { "1/2 bar", "1 bar", "2 bars", "4 bars", "8 bars" }, 1));
+    layout.add (std::make_unique<AudioParameterChoice> (
         ParameterID { "delayMode", 1 }, "Delay Mode",
         StringArray { "Normal", "Ping-Pong", "Reverse", "Freeze", "Dub",
                       "Multi-Tap", "Pitch Shift", "Granular", "Ducking",
@@ -479,9 +482,12 @@ void HBNReelMeAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         echoDelay = juce::jmin (echoDelay, 0.120 * sampleRate);
     echoDelay = juce::jlimit (0.001 * sampleRate, 8.0 * sampleRate, echoDelay);
     float echoFeedback = clamp01 (val ("echoFeedback") / 100.0f) * 0.92f;
-    if (val ("feedbackSync") > 0.5f)
+    if (val ("echoSync") > 0.5f) // SYNC encadena Time y Feedback
     {
-        const double decaySeconds = juce::jmax (division * 4.0 * 60.0 / bpm, 0.05);
+        const double decayBars[] = { 0.5, 1.0, 2.0, 4.0, 8.0 };
+        const double bars = decayBars[juce::jlimit (
+            0, 4, (int) std::round (val ("feedbackDecay")))];
+        const double decaySeconds = juce::jmax (bars * 4.0 * 60.0 / bpm, 0.05);
         const double delaySeconds = juce::jmax (echoDelay / sampleRate, 0.001);
         echoFeedback = (float) juce::jlimit (
             0.05, 0.95, std::pow (0.001, delaySeconds / decaySeconds));

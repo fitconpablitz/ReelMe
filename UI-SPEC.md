@@ -1,4 +1,4 @@
-# Reel Me — UI spec v0.3.0
+# Reel Me — UI spec v0.3.1
 
 - Tamaño: 1180×700.
 - Dirección elegida: **vintage que se posea**. La piel interpola entre

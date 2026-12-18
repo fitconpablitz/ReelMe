@@ -1,4 +1,5 @@
 #include "../Source/PluginProcessor.h"
+#include "../Source/PluginEditor.h"
 #include <cmath>
 #include <cstdio>
 
@@ -178,7 +179,7 @@ int runTests()
         setParam (p, "echoTime", 8000.0f);
         setParam (p, "echoMix", 60.0f);
         setParam (p, "echoSync", 1.0f);
-        setParam (p, "feedbackSync", 1.0f);
+        setParam (p, "feedbackDecay", 2.0f);
         auto r = render (p, 1.0);
         check (r.finite && r.peak <= 0.995f,
                "echo 8 heads, 8s, sync time/feedback finito");
@@ -223,8 +224,11 @@ int screenshot (const juce::String& path, float possession)
     HBNReelMeAudioProcessor p;
     p.prepareToPlay (48000.0, 512);
     setParam (p, "possession", possession);
+    setParam (p, "echoSync", 1.0f);
     render (p, 0.5);
     std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
+    if (auto* reelEditor = dynamic_cast<HBNReelMeAudioProcessorEditor*> (editor.get()))
+        reelEditor->showTab (3);
     editor->setSize (1180, 700);
     auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
     juce::File out (path);

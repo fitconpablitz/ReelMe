@@ -177,14 +177,7 @@ HBNReelMeAudioProcessorEditor::HBNReelMeAudioProcessorEditor (
                 { "High", "Mid", "Low" }, nominalAttachment);
     setupCombo (rateBox, rateLabel, "REW/FF", "transportRate",
                 { "4x", "8x", "16x" }, rateAttachment);
-    setupCombo (divisionBox, divisionLabel, "DIVISION", "echoDivision",
-                { "1/16", "1/8", "3/16", "1/4", "3/8", "1/2", "1 bar", "2 bars" },
-                divisionAttachment);
-    setupCombo (delayModeBox, delayModeLabel, "DELAY", "delayMode",
-                { "Normal", "Ping-Pong", "Reverse", "Freeze", "Dub",
-                  "Multi-Tap", "Pitch Shift", "Granular", "Ducking",
-                  "Slapback" }, delayModeAttachment);
-    for (auto* toggle : { &echoSyncButton, &feedbackSyncButton })
+    for (auto* toggle : { &echoSyncButton })
     {
         toggle->setClickingTogglesState (true);
         addAndMakeVisible (*toggle);
@@ -192,9 +185,6 @@ HBNReelMeAudioProcessorEditor::HBNReelMeAudioProcessorEditor (
     echoSyncAttachment = std::make_unique<
         juce::AudioProcessorValueTreeState::ButtonAttachment> (
         processor.apvts, "echoSync", echoSyncButton);
-    feedbackSyncAttachment = std::make_unique<
-        juce::AudioProcessorValueTreeState::ButtonAttachment> (
-        processor.apvts, "feedbackSync", feedbackSyncButton);
 
     setTab (currentTab);
     setResizable (true, true);
@@ -266,17 +256,30 @@ void HBNReelMeAudioProcessorEditor::setTab (int tab)
           { "harmony", "HARMONY" } },
         { { "echoHeads", "HEADS" }, { "echoTime", "TIME" },
           { "echoFeedback", "FEEDBACK" }, { "echoMix", "ECHO MIX" },
-          { "echoDegrade", "DEGRADE" }, { "pingPong", "PING-PONG" } },
+          { "echoDegrade", "DEGRADE" }, { "delayMode", "MODE" } },
         { { "hiss", "HISS" }, { "dropouts", "DROPOUTS" },
           { "crackle", "CRACKLE" }, { "print", "PRINT" },
           { "crosstalk", "CROSSTALK" }, { "tracking", "TRACKING" } }
     };
+    const bool syncOn = processor.apvts.getRawParameterValue ("echoSync")->load() > 0.5f;
+    syncShown = syncOn ? 1 : 0;
     for (int i = 0; i < 6; ++i)
     {
         auto& knob = tabKnobs[(size_t) i];
         knob.attachment.reset();
         knob.parameterId = defs[currentTab][i].id;
-        knob.name.setText (defs[currentTab][i].name, juce::dontSendNotification);
+        juce::String displayName = defs[currentTab][i].name;
+        if (currentTab == 3 && syncOn && i == 1)
+        {
+            knob.parameterId = "echoDivision";
+            displayName = "DIVISION";
+        }
+        else if (currentTab == 3 && syncOn && i == 2)
+        {
+            knob.parameterId = "feedbackDecay";
+            displayName = "DECAY";
+        }
+        knob.name.setText (displayName, juce::dontSendNotification);
         knob.name.setFont (juce::FontOptions (12.0f, juce::Font::bold));
         knob.name.setJustificationType (juce::Justification::centred);
         knob.value.setFont (juce::FontOptions (13.0f, juce::Font::bold));
@@ -290,6 +293,13 @@ void HBNReelMeAudioProcessorEditor::setTab (int tab)
 
 void HBNReelMeAudioProcessorEditor::updateControls()
 {
+    const int syncNow = processor.apvts.getRawParameterValue ("echoSync")->load() > 0.5f ? 1 : 0;
+    if (syncNow != syncShown && currentTab == 3)
+    {
+        setTab (3);
+        return;
+    }
+    syncShown = syncNow;
     const float p = possession01();
     lookAndFeel.possession = p;
     const auto text = mixColour (c (0xff33251a), c (0xfff3e9d2));
@@ -338,7 +348,9 @@ void HBNReelMeAudioProcessorEditor::updateControls()
             else if (knob.parameterId == "echoTime") suffix = " ms";
             else if (knob.parameterId != "harmony"
                      && knob.parameterId != "echoHeads"
-                     && knob.parameterId != "pingPong")
+                     && knob.parameterId != "delayMode"
+                     && knob.parameterId != "echoDivision"
+                     && knob.parameterId != "feedbackDecay")
                 suffix = "%";
             knob.value.setText (param->getCurrentValueAsText() + suffix,
                                 juce::dontSendNotification);
@@ -366,16 +378,16 @@ void HBNReelMeAudioProcessorEditor::updateControls()
     presetBox.setColour (juce::ComboBox::textColourId, text);
     presetBox.setColour (juce::ComboBox::outlineColourId,
                         mixColour (c (0xff8a6b4a), c (0xff63343a)));
-    for (auto* box : { &nominalBox, &rateBox, &divisionBox, &delayModeBox })
+    for (auto* box : { &nominalBox, &rateBox })
     {
         box->setColour (juce::ComboBox::backgroundColourId, buttonBg);
         box->setColour (juce::ComboBox::textColourId, text);
         box->setColour (juce::ComboBox::outlineColourId,
                         mixColour (c (0xff8a6b4a), c (0xff63343a)));
     }
-    for (auto* label : { &nominalLabel, &rateLabel, &divisionLabel, &delayModeLabel })
+    for (auto* label : { &nominalLabel, &rateLabel })
         label->setColour (juce::Label::textColourId, muted);
-    for (auto* toggle : { &echoSyncButton, &feedbackSyncButton })
+    for (auto* toggle : { &echoSyncButton })
     {
         toggle->setColour (juce::ToggleButton::textColourId, text);
         toggle->setColour (juce::ToggleButton::tickColourId, activeBg);
@@ -498,10 +510,7 @@ void HBNReelMeAudioProcessorEditor::resized()
     };
     placeCombo (nominalLabel, nominalBox, 62, 118);
     placeCombo (rateLabel, rateBox, 52, 64);
-    echoSyncButton.setBounds (selectors.removeFromLeft (S (74)).reduced (2, S (3)));
-    placeCombo (divisionLabel, divisionBox, 62, 76);
-    feedbackSyncButton.setBounds (selectors.removeFromLeft (S (92)).reduced (2, S (3)));
-    placeCombo (delayModeLabel, delayModeBox, 48, 128);
+    echoSyncButton.setBounds (selectors.removeFromLeft (S (130)).reduced (2, S (3)));
     area.removeFromTop (S (8));
 
     auto deck = area.removeFromTop (S (184));
